@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getSupabaseAdmin } from "@/lib/supabase-admin";
+import { getAxiomSupabaseAdmin as getSupabaseAdmin } from "@/lib/axiom-supabase-admin";
 
 export const AXIOM_BUCKET = "axiom-insider";
 export const NO_STORE = { "Cache-Control": "private, no-store, max-age=0", Vary: "Authorization" };
@@ -13,8 +13,9 @@ export async function requireAxiomInsider(request: Request) {
   const token = request.headers.get("authorization")?.match(/^Bearer ([^\s]+)$/i)?.[1];
   if (!token) return { ok: false as const, response: axiomError("Sign in to Insider Access.", 401) };
 
+  const authClient = getSupabaseAdmin();
+  const { data: { user }, error } = await authClient.auth.getUser(token);
   const admin = getSupabaseAdmin();
-  const { data: { user }, error } = await admin.auth.getUser(token);
   if (error || !user) return { ok: false as const, response: axiomError("Sign in again.", 401) };
 
   const { data: membership, error: membershipError } = await admin
@@ -23,7 +24,10 @@ export async function requireAxiomInsider(request: Request) {
     .eq("user_id", user.id)
     .maybeSingle();
 
-  if (membershipError) return { ok: false as const, response: axiomError("Insider Access is unavailable.", 503) };
+  if (membershipError) {
+    console.error("AXIOM MEMBERSHIP ERROR:", membershipError.code, membershipError.message);
+    return { ok: false as const, response: axiomError("Insider Access is unavailable.", 503) };
+  }
   if (!membership?.active || (membership.access_until && Date.parse(membership.access_until) <= Date.now())) {
     return { ok: false as const, response: axiomError("Your account does not have active AXIOM Insider access.", 403) };
   }

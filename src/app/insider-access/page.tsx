@@ -2,9 +2,10 @@
 
 import { motion } from "framer-motion";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
-import { Download, Lock, Sparkles } from "lucide-react";
+import { Lock } from "lucide-react";
+import InsiderLibrary from "./InsiderLibrary";
 import type { Session } from "@supabase/supabase-js";
-import { supabase } from "@/lib/supabase";
+import { axiomSupabase as supabase } from "@/lib/axiom-supabase";
 
 type Release = {
   build: number;
@@ -19,6 +20,7 @@ export default function InsiderAccessPage() {
   const [loading, setLoading] = useState(true);
   const [authorized, setAuthorized] = useState(false);
   const [release, setRelease] = useState<Release | null>(null);
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
@@ -36,6 +38,7 @@ export default function InsiderAccessPage() {
     const abort = new AbortController();
     setAuthorized(false);
     setRelease(null);
+    setPreviewUrl(null);
     setError("");
     if (!session) return () => abort.abort();
     fetch("/api/axiom/release", {
@@ -47,6 +50,7 @@ export default function InsiderAccessPage() {
       if (abort.signal.aborted) return;
       if (!response.ok) throw new Error(data.error || "Access could not be verified.");
       setRelease(data.release);
+      setPreviewUrl(typeof data.previewUrl === "string" ? data.previewUrl : null);
       setAuthorized(true);
     }).catch((err: unknown) => {
       if (!abort.signal.aborted) setError(err instanceof Error ? err.message : "Access could not be verified.");
@@ -72,6 +76,7 @@ export default function InsiderAccessPage() {
   const lock = async () => {
     setAuthorized(false);
     setRelease(null);
+    setPreviewUrl(null);
     setEmail("");
     setPassword("");
     setError("");
@@ -107,6 +112,10 @@ export default function InsiderAccessPage() {
     }),
     []
   );
+
+  if (authorized) {
+    return <InsiderLibrary release={release} previewUrl={previewUrl} email={session?.user.email} busy={busy} error={error} onDownload={download} onSignOut={lock} />;
+  }
 
   return (
     <main className="relative min-h-screen text-white overflow-hidden bg-transparent">
@@ -204,52 +213,7 @@ export default function InsiderAccessPage() {
                     </form>
                   )}
                 </div>
-              ) : (
-                <div className="text-center">
-                  <div className="inline-flex items-center gap-2 text-xs tracking-widest text-[rgba(212,175,55,0.88)] font-semibold">
-                    <Sparkles className="h-4 w-4" />
-                    INSIDER ROOM
-                  </div>
-
-                  <h1 className="mt-6 text-4xl md:text-5xl font-semibold tracking-tight">
-                    Welcome Inside
-                  </h1>
-
-                  <p className="mt-5 text-white/72 text-base md:text-lg leading-relaxed max-w-2xl mx-auto">
-                    Quiet wins live here.
-                    <br />
-                    Strategy, execution, and the work behind the work — kept private for a reason.
-                  </p>
-
-                  <div className="mt-10 h-px w-full bg-gradient-to-r from-transparent via-[rgba(212,175,55,0.35)] to-transparent" />
-
-                  <section className="mt-10 text-left rounded-2xl border border-[#238bff]/35 bg-black/45 p-6">
-                    <p className="text-xs font-semibold tracking-widest text-blue-300">INSIDER RELEASE</p>
-                    <h2 className="mt-2 text-2xl font-semibold">AXIOM PRO 2027</h2>
-                    <p className="mt-2 text-sm text-white/70">Professional video editing for macOS.</p>
-                    {release ? (
-                      <>
-                        <p className="mt-4 text-sm text-white/80">Version {release.version} (build {release.build})</p>
-                        {release.release_notes && <p className="mt-3 whitespace-pre-wrap text-sm leading-relaxed text-white/65">{release.release_notes}</p>}
-                        <button type="button" onClick={download} disabled={busy}
-                          className="mt-6 inline-flex items-center gap-2 rounded-full bg-[#1267c9] px-6 py-3 text-sm font-semibold hover:bg-[#217ee4] disabled:opacity-60">
-                          <Download className="h-4 w-4" />
-                          {busy ? "Preparing download…" : "Download for macOS"}
-                        </button>
-                        <p className="mt-3 text-xs text-white/55">For approved Insider members. Do not redistribute.</p>
-                      </>
-                    ) : <p className="mt-5 text-sm text-white/60">The first release is being prepared.</p>}
-                    {error && <p role="alert" className="mt-4 text-sm text-red-400">{error}</p>}
-                  </section>
-
-                  <button
-                    onClick={lock}
-                    className="mt-8 text-xs text-white/40 hover:text-white transition"
-                  >
-                    Sign out
-                  </button>
-                </div>
-              )}
+              ) : null}
 
               <div className="mt-14 text-center text-xs text-white/35">
                 © {new Date().getFullYear()} Slater Media Company
