@@ -1,0 +1,27 @@
+import { createClient } from "@supabase/supabase-js";
+import { stat, readFile } from "node:fs/promises";
+import { basename } from "node:path";
+
+const [archive, notesFile, publish] = process.argv.slice(2);
+if (!archive || !notesFile || publish !== "--publish") throw new Error("Usage: node --env-file=.env.local scripts/axiom-register-release.mjs <ZIP> <release-notes.txt> --publish");
+const filename = basename(archive);
+const match = /^AXIOM-PRO-2027-(\d+(?:\.\d+){0,2})-build([1-9]\d*)\.zip$/.exec(filename);
+if (!match) throw new Error("Unexpected release filename. Use the package script first.");
+const [,version,buildText] = match;
+const build = Number(buildText);
+if (!Number.isSafeInteger(build) || build > 2147483647) throw new Error("Invalid build number.");
+const url=process.env.NEXT_PUBLIC_AXIOM_SUPABASE_URL, key=process.env.AXIOM_SUPABASE_SERVICE_ROLE_KEY;
+if (url !== "https://zzfbfgouvouiwhjcncga.supabase.co" || !key) throw new Error("Expected dedicated website Supabase configuration.");
+const db=createClient(url,key,{auth:{persistSession:false,autoRefreshToken:false}});
+const bucket=await db.storage.getBucket("axiom-insider");
+if (bucket.error || !bucket.data || bucket.data.public) throw new Error("Private bucket required.");
+const listing=await db.storage.from("axiom-insider").list("releases/"+build,{search:filename});
+if (listing.error) throw new Error(listing.error.message);
+const remote=listing.data.find(x=>x.name===filename);
+const local=await stat(archive);
+if (!remote || Number(remote.metadata?.size)!==local.size) throw new Error("Uploaded artifact is missing or its size differs from the local ZIP.");
+const notes=(await readFile(notesFile,"utf8")).trim();
+if (!notes) throw new Error("Provide release notes.");
+const {data,error}=await db.from("axiom_insider_releases").insert({build,version,artifact_name:filename,release_notes:notes,published_at:new Date().toISOString()}).select("build,version,published_at").single();
+if (error) throw new Error(error.message);
+console.log("Published",data);
